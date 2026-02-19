@@ -183,3 +183,15 @@ MIT License — feel free to use, modify, and distribute.
 ---
 
 Built with TextPulse
+
+---
+
+## Screenshots
+
+![Quran Text OCR](assets/QuranText.jpg)
+
+![Full Page OCR](assets/randomtext.jpg)
+
+![Text Spotting](assets/textSpotting.jpg)
+
+![Medical Content OCR](assets/medical_content.jpg)

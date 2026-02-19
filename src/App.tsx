@@ -10,7 +10,6 @@ interface BoundingBox {
 
 interface OCRResponse {
   text?: string;
-  bounding_boxes?: BoundingBox[];
   boxes?: BoundingBox[];
   annotated_image?: string;
 }
@@ -22,6 +21,7 @@ function App() {
   const [isDragging, setIsDragging] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [result, setResult] = useState<OCRResponse | null>(null);
+  const [annotatedSrc, setAnnotatedSrc] = useState<string | null>(null);
   const [consoleLog, setConsoleLog] = useState<Array<{ text: string; type: 'info' | 'success' | 'error' }>>([
     { text: '> System initialized', type: 'info' },
     { text: '> Neural OCR engine ready', type: 'success' },
@@ -30,7 +30,6 @@ function App() {
   const [showScanning, setShowScanning] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const modeToggleRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -64,28 +63,20 @@ function App() {
       setImage(dataUrl);
       setImageFile(file);
       setResult(null);
+      setAnnotatedSrc(null);
       addConsoleLog(`Image loaded: ${file.name}`, 'success');
     };
     reader.readAsDataURL(file);
   };
 
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(true);
-  };
-
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-  };
-
+  const handleDragOver = (e: React.DragEvent) => { e.preventDefault(); setIsDragging(true); };
+  const handleDragLeave = (e: React.DragEvent) => { e.preventDefault(); setIsDragging(false); };
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
     const file = e.dataTransfer.files[0];
     if (file) handleFileSelect(file);
   };
-
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) handleFileSelect(file);
@@ -98,20 +89,6 @@ function App() {
     }
   };
 
-  const drawBoundingBoxes = (annotatedBase64: string) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const img = new Image();
-    img.onload = () => {
-      canvas.width = img.width;
-      canvas.height = img.height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      ctx.drawImage(img, 0, 0);
-    };
-    img.src = `data:image/jpeg;base64,${annotatedBase64}`;
-  };
-
   const handleExtract = async () => {
     if (!imageFile) {
       addConsoleLog('Error: No image uploaded', 'error');
@@ -121,10 +98,10 @@ function App() {
     setIsProcessing(true);
     setShowScanning(true);
     setResult(null);
+    setAnnotatedSrc(null);
     addConsoleLog(`Starting ${mode === 'full_page' ? 'full page OCR' : 'text spotting'}...`, 'info');
 
     try {
-      // ✅ Use FormData — matches FastAPI backend
       const formData = new FormData();
       formData.append('image', imageFile);
       formData.append('mode', mode);
@@ -132,7 +109,6 @@ function App() {
       const response = await fetch('http://localhost:8000/run_ocr', {
         method: 'POST',
         body: formData,
-        // ✅ Do NOT set Content-Type header — browser sets it automatically with boundary
       });
 
       if (!response.ok) {
@@ -156,10 +132,10 @@ function App() {
             });
           }
         } else if (mode === 'text_spotting' && data.annotated_image) {
-          // ✅ Backend returns annotated_image (base64) and boxes array
           const boxCount = data.boxes?.length ?? 0;
           addConsoleLog(`Detected ${boxCount} text regions`, 'success');
-          drawBoundingBoxes(data.annotated_image);
+          // Directly set as img src — no canvas needed
+          setAnnotatedSrc(`data:image/jpeg;base64,${data.annotated_image}`);
         }
 
         setIsProcessing(false);
@@ -237,22 +213,14 @@ function App() {
               <div className="mode-indicator" />
               <button
                 className={`mode-tab ${mode === 'full_page' ? 'active' : ''}`}
-                onClick={() => {
-                  setMode('full_page');
-                  setResult(null);
-                  addConsoleLog('Switched to Full Page OCR mode', 'info');
-                }}
+                onClick={() => { setMode('full_page'); setResult(null); setAnnotatedSrc(null); addConsoleLog('Switched to Full Page OCR mode', 'info'); }}
               >
                 <FileText size={16} style={{ display: 'inline', marginRight: '0.5rem' }} />
                 FULL PAGE OCR
               </button>
               <button
                 className={`mode-tab ${mode === 'text_spotting' ? 'active' : ''}`}
-                onClick={() => {
-                  setMode('text_spotting');
-                  setResult(null);
-                  addConsoleLog('Switched to Text Spotting mode', 'info');
-                }}
+                onClick={() => { setMode('text_spotting'); setResult(null); setAnnotatedSrc(null); addConsoleLog('Switched to Text Spotting mode', 'info'); }}
               >
                 <Scan size={16} style={{ display: 'inline', marginRight: '0.5rem' }} />
                 TEXT SPOTTING
@@ -280,9 +248,13 @@ function App() {
                     </div>
                   )}
 
-                  {mode === 'text_spotting' && (
+                  {mode === 'text_spotting' && annotatedSrc && (
                     <div className="canvas-container">
-                      <canvas ref={canvasRef} />
+                      <img
+                        src={annotatedSrc}
+                        alt="Annotated text regions"
+                        style={{ width: '100%', height: 'auto', display: 'block' }}
+                      />
                     </div>
                   )}
                 </>
